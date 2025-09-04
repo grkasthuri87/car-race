@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kids Car Racing Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            background: linear-gradient(135deg, #87CEEB, #98FB98);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .game-container {
+            background: #333;
+            border-radius: 20px;
+            padding: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        canvas {
+            border-radius: 15px;
+            display: block;
+            background: linear-gradient(to bottom, #87CEEB 0%, #98FB98 100%);
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .info-panel {
+            background: rgba(0,0,0,0.7);
+            padding: 10px 15px;
+            border-radius: 15px;
+            margin: 5px;
+            text-align: center;
+        }
+
+        .speed-display {
+            background: #FF6B6B;
+            color: white;
+        }
+
+        .distance-display {
+            background: #4ECDC4;
+            color: white;
+        }
+
+        .position-display {
+            background: #FFD700;
+            color: #333;
+        }
+
+        .controls {
+            text-align: center;
+            margin-top: 10px;
+            color: #FFD700;
+            font-size: 16px;
+        }
+
+        .finish-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(45deg, #FFD700, #FFA500);
+            color: #333;
+            padding: 30px;
+            border-radius: 20px;
+            font-size: 32px;
+            font-weight: bold;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            display: none;
+            text-align: center;
+            animation: celebration 0.5s ease-in-out;
+        }
+
+        @keyframes celebration {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+
+        .restart-btn {
+            background: #4ECDC4;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            box-shadow: 0 4px 15px rgba(78,205,196,0.3);
+        }
+
+        .restart-btn:hover {
+            background: #45B7AF;
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="game-info">
+            <div class="info-panel speed-display">
+                🏎️ Speed: <span id="speedometer">0</span> mph
+            </div>
+            <div class="info-panel distance-display">
+                📏 Distance: <span id="distance">0</span> / 5000m
+            </div>
+            <div class="info-panel position-display">
+                🏆 Position: <span id="position">4</span> / 4
+            </div>
+        </div>
+        <div class="controls">
+            🏁 Use Arrow Keys: ⬆️ Speed Up | ⬇️ Slow Down | ⬅️➡️ Steer 🏁
+        </div>
+        <div id="finishMessage" class="finish-message">
+            🏆 AMAZING! YOU FINISHED THE RACE! 🏆<br>
+            <div style="font-size: 24px; margin: 10px;">
+                Final Position: <span id="finalPosition"></span>
+            </div>
+            <button class="restart-btn" onclick="restartGame()">Race Again! 🚗💨</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const speedometer = document.getElementById('speedometer');
+        const distanceDisplay = document.getElementById('distance');
+        const positionDisplay = document.getElementById('position');
+        const finishMessage = document.getElementById('finishMessage');
+        const finalPosition = document.getElementById('finalPosition');
+
+        // Game state
+        let gameState = {
+            player: {
+                x: 400,
+                y: 500,
+                speed: 0,
+                distance: 0
+            },
+            competitors: [],
+            roadOffset: 0,
+            gameFinished: false,
+            trees: [],
+            mountains: [],
+            waterParticles: [],
+            raceDistance: 5000,
+            cameraY: 0
+        };
+
+        // Initialize competitors
+        function initCompetitors() {
+            const colors = ['#4ECDC4', '#45B7AF', '#96CEB4'];
+            const names = ['Speedy', 'Turbo', 'Flash'];
+            
+            for (let i = 0; i < 3; i++) {
+                gameState.competitors.push({
+                    x: 280 + i * 80,
+                    y: 520 + Math.random() * 40,
+                    speed: 2 + Math.random() * 2,
+                    baseSpeed: 2 + Math.random() * 2,
+                    distance: Math.random() * 50,
+                    color: colors[i],
+                    name: names[i],
+                    speedVariation: 0
+                });
+            }
+        }
+
+        // Initialize mountains
+        function initMountains() {
+            for (let i = 0; i < 15; i++) {
+                gameState.mountains.push({
+                    x: i * 100 - 200,
+                    height: 100 + Math.random() * 150,
+                    width: 80 + Math.random() * 120,
+                    color: i % 2 === 0 ? '#696969' : '#778899'
+                });
+            }
+        }
+
+        // Initialize trees along the race
+        function initTrees() {
+            for (let i = 0; i < 200; i++) {
+                gameState.trees.push({
+                    x: Math.random() < 0.5 ? Math.random() * 180 : 620 + Math.random() * 180,
+                    y: Math.random() * 10000,
+                    size: 15 + Math.random() * 25,
+                    sway: Math.random() * 2,
+                    type: Math.random() < 0.5 ? 'pine' : 'round'
+                });
+            }
+        }
+
+        // Initialize water particles
+        for (let i = 0; i < 40; i++) {
+            gameState.waterParticles.push({
+                x: Math.random() * 200,
+                y: Math.random() * 600,
+                speed: 1 + Math.random() * 3
+            });
+        }
+
+        // Input handling
+        const keys = {};
+        
+        document.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        function handleInput() {
+            if (gameState.gameFinished) return;
+
+            // Speed control
+            if (keys['ArrowUp']) {
+                gameState.player.speed = Math.min(gameState.player.speed + 0.2, 6);
+            } else if (keys['ArrowDown']) {
+                gameState.player.speed = Math.max(gameState.player.speed - 0.3, 0);
+            } else {
+                gameState.player.speed *= 0.98; // Natural deceleration
+            }
+
+            // Steering
+            if (keys['ArrowLeft'] && gameState.player.x > 250) {
+                gameState.player.x -= 2.5;
+            }
+            if (keys['ArrowRight'] && gameState.player.x < 550) {
+                gameState.player.x += 2.5;
+            }
+        }
+
+        function drawMountains() {
+            // Multiple mountain layers for depth
+            const layers = [
+                { offset: 0.1, opacity: 0.3, color: '#B0C4DE' },
+                { offset: 0.2, opacity: 0.5, color: '#778899' },
+                { offset: 0.3, opacity: 0.7, color: '#696969' }
+            ];
+
+            layers.forEach((layer, index) => {
+                ctx.fillStyle = layer.color;
+                ctx.globalAlpha = layer.opacity;
+                
+                gameState.mountains.forEach(mountain => {
+                    const x = mountain.x - gameState.player.distance * layer.offset;
+                    const adjustedX = ((x % 1600) + 1600) % 1600;
+                    
+                    // Mountain shape
+                    ctx.beginPath();
+                    ctx.moveTo(adjustedX - mountain.width/2, 200);
+                    ctx.lineTo(adjustedX, 200 - mountain.height);
+                    ctx.lineTo(adjustedX + mountain.width/2, 200);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Snow cap on tallest mountains
+                    if (mountain.height > 200 && index === 2) {
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath();
+                        ctx.moveTo(adjustedX - 15, 200 - mountain.height + 30);
+                        ctx.lineTo(adjustedX, 200 - mountain.height);
+                        ctx.lineTo(adjustedX + 15, 200 - mountain.height + 30);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.fillStyle = layer.color;
+                    }
+                });
+            });
+            
+            ctx.globalAlpha = 1.0;
+        }
+
+        function drawBackground() {
+            // Sky gradient
+            const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(0.7, '#B0E0E6');
+            gradient.addColorStop(1, '#98FB98');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 800, 300);
+
+            // Ground
+            ctx.fillStyle = '#98FB98';
+            ctx.fillRect(0, 300, 800, 300);
+
+            // Clouds
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            for (let i = 0; i < 8; i++) {
+                const x = (i * 150 + Date.now() * 0.01) % 900 - 100;
+                const y = 30 + (i % 3) * 40;
+                drawCloud(x, y);
+            }
+        }
+
+        function drawCloud(x, y) {
+            ctx.beginPath();
+            ctx.arc(x, y, 25, 0, Math.PI * 2);
+            ctx.arc(x + 20, y, 30, 0, Math.PI * 2);
+            ctx.arc(x + 40, y, 25, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawRoad() {
+            // Road surface
+            ctx.fillStyle = '#444';
+            ctx.fillRect(200, 0, 400, 600);
+
+            // Road edges
+            ctx.fillStyle = '#333';
+            ctx.fillRect(195, 0, 10, 600);
+            ctx.fillRect(595, 0, 10, 600);
+
+            // Center line
+            ctx.fillStyle = '#FFD700';
+            for (let y = 0; y < 600; y += 40) {
+                const lineY = (y + gameState.roadOffset) % 80;
+                if (lineY < 30) {
+                    ctx.fillRect(395, y, 10, 25);
+                }
+            }
+
+            // Side lines
+            ctx.fillStyle = 'white';
+            for (let y = 0; y < 600; y += 30) {
+                const lineY = (y + gameState.roadOffset) % 60;
+                if (lineY < 20) {
+                    ctx.fillRect(210, y, 15, 15);
+                    ctx.fillRect(575, y, 15, 15);
+                }
+            }
+        }
+
+        function drawStartFinishLines() {
+            // Finish line
+            const finishProgress = gameState.player.distance / gameState.raceDistance;
+            if (finishProgress > 0.95) {
+                const finishY = 100 - (finishProgress - 0.95) * 2000;
+                if (finishY > -50 && finishY < 650) {
+                    // Checkered pattern
+                    for (let x = 200; x <= 580; x += 40) {
+                        for (let y = finishY; y < finishY + 20; y += 10) {
+                            const isWhite = (Math.floor(x/20) + Math.floor(y/10)) % 2 === 0;
+                            ctx.fillStyle = isWhite ? 'white' : 'black';
+                            ctx.fillRect(x, y, 20, 10);
+                        }
+                    }
+                }
+            }
+        }
+
+        function drawRiver() {
+            // River on the left side
+            const riverGradient = ctx.createLinearGradient(0, 0, 180, 0);
+            riverGradient.addColorStop(0, '#1E90FF');
+            riverGradient.addColorStop(1, '#4A90E2');
+            ctx.fillStyle = riverGradient;
+            ctx.fillRect(0, 0, 180, 600);
+
+            // Water particles animation
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            gameState.waterParticles.forEach(particle => {
+                ctx.beginPath();
+                ctx.arc(particle.x, particle.y, 1 + Math.sin(Date.now() * 0.01) * 1, 0, Math.PI * 2);
+                ctx.fill();
+                
+                particle.y += particle.speed;
+                particle.x += Math.sin(particle.y * 0.01) * 0.5;
+                if (particle.y > 600) {
+                    particle.y = -10;
+                    particle.x = Math.random() * 180;
+                }
+            });
+
+            // River bank
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(180, 0, 20, 600);
+        }
+
+        function drawTrees() {
+            gameState.trees.forEach(tree => {
+                const screenY = 300 + (tree.y - gameState.player.distance) * 0.1;
+                if (screenY > -100 && screenY < 700) {
+                    const sway = Math.sin(Date.now() * 0.002 + tree.sway) * 3;
+                    
+                    if (tree.type === 'pine') {
+                        // Pine tree
+                        ctx.fillStyle = '#8B4513';
+                        ctx.fillRect(tree.x + sway, screenY, 6, tree.size);
+                        
+                        ctx.fillStyle = '#228B22';
+                        // Three layers of pine branches
+                        for (let i = 0; i < 3; i++) {
+                            ctx.beginPath();
+                            ctx.moveTo(tree.x + 3 + sway, screenY - 5 - i * 8);
+                            ctx.lineTo(tree.x - 10 + sway, screenY + 10 - i * 8);
+                            ctx.lineTo(tree.x + 16 + sway, screenY + 10 - i * 8);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                    } else {
+                        // Round tree
+                        ctx.fillStyle = '#8B4513';
+                        ctx.fillRect(tree.x + sway, screenY, 8, tree.size);
+                        
+                        ctx.fillStyle = '#32CD32';
+                        ctx.beginPath();
+                        ctx.arc(tree.x + 4 + sway, screenY - 5, tree.size * 0.4, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            });
+        }
+
+        function drawCar(x, y, color = '#FF6B6B', isPlayer = false) {
+            const carWidth = 35;
+            const carHeight = 60;
+
+            // Car shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(x - carWidth/2 + 3, y - carHeight/2 + 3, carWidth, carHeight);
+
+            // Car body
+            ctx.fillStyle = color;
+            ctx.fillRect(x - carWidth/2, y - carHeight/2, carWidth, carHeight);
+
+            // Car top
+            ctx.fillStyle = isPlayer ? '#FF4757' : 
+                           color === '#4ECDC4' ? '#45B7AF' :
+                           color === '#45B7AF' ? '#3A9D96' : '#82B366';
+            ctx.fillRect(x - carWidth/2 + 4, y - carHeight/2 + 8, carWidth - 8, carHeight - 25);
+
+            // Windows
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(x - carWidth/2 + 6, y - carHeight/2 + 12, carWidth - 12, 18);
+
+            // Wheels
+            ctx.fillStyle = '#333';
+            ctx.fillRect(x - carWidth/2 - 2, y - carHeight/2 + 8, 6, 10);
+            ctx.fillRect(x + carWidth/2 - 4, y - carHeight/2 + 8, 6, 10);
+            ctx.fillRect(x - carWidth/2 - 2, y + carHeight/2 - 18, 6, 10);
+            ctx.fillRect(x + carWidth/2 - 4, y + carHeight/2 - 18, 6, 10);
+
+            // Speed lines for moving cars
+            if (isPlayer && gameState.player.speed > 2) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 3; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(x - carWidth, y + i * 8 - 10);
+                    ctx.lineTo(x - carWidth - 10, y + i * 8 - 10);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function updateCompetitors() {
+            gameState.competitors.forEach(competitor => {
+                // AI behavior - slight speed variations
+                competitor.speedVariation += (Math.random() - 0.5) * 0.1;
+                competitor.speedVariation = Math.max(-1, Math.min(1, competitor.speedVariation));
+                competitor.speed = competitor.baseSpeed + competitor.speedVariation;
+                
+                // Update distance
+                competitor.distance += competitor.speed;
+                
+                // Slight position changes
+                competitor.x += (Math.random() - 0.5) * 1;
+                competitor.x = Math.max(260, Math.min(540, competitor.x));
+            });
+        }
+
+        function calculatePosition() {
+            let position = 1;
+            gameState.competitors.forEach(competitor => {
+                if (competitor.distance > gameState.player.distance) {
+                    position++;
+                }
+            });
+            return position;
+        }
+
+        function updateGame() {
+            if (gameState.gameFinished) return;
+
+            handleInput();
+            updateCompetitors();
+
+            // Update road animation
+            gameState.roadOffset += gameState.player.speed * 2;
+            if (gameState.roadOffset > 80) gameState.roadOffset = 0;
+
+            // Update player distance
+            gameState.player.distance += gameState.player.speed;
+
+            // Update displays
+            speedometer.textContent = Math.round(gameState.player.speed * 12);
+            distanceDisplay.textContent = Math.round(gameState.player.distance);
+            positionDisplay.textContent = calculatePosition();
+
+            // Check for finish
+            if (gameState.player.distance >= gameState.raceDistance) {
+                gameState.gameFinished = true;
+                finalPosition.textContent = calculatePosition() + getOrdinalSuffix(calculatePosition()) + " Place!";
+                finishMessage.style.display = 'block';
+            }
+        }
+
+        function getOrdinalSuffix(num) {
+            const suffixes = ['th', 'st', 'nd', 'rd'];
+            const v = num % 100;
+            return suffixes[(v - 20) % 10] || suffixes[v] || suffixes[0];
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, 800, 600);
+
+            drawBackground();
+            drawMountains();
+            drawRiver();
+            drawTrees();
+            drawRoad();
+            drawStartFinishLines();
+
+            // Draw player car
+            drawCar(gameState.player.x, gameState.player.y, '#FF6B6B', true);
+
+            // Draw competitor cars
+            gameState.competitors.forEach(competitor => {
+                const relativeDistance = competitor.distance - gameState.player.distance;
+                const screenY = gameState.player.y - relativeDistance;
+                
+                if (screenY > -100 && screenY < 700) {
+                    drawCar(competitor.x, screenY, competitor.color, false);
+                }
+            });
+        }
+
+        function gameLoop() {
+            updateGame();
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function restartGame() {
+            gameState = {
+                player: {
+                    x: 400,
+                    y: 500,
+                    speed: 0,
+                    distance: 0
+                },
+                competitors: [],
+                roadOffset: 0,
+                gameFinished: false,
+                trees: gameState.trees,
+                mountains: gameState.mountains,
+                waterParticles: gameState.waterParticles,
+                raceDistance: 5000,
+                cameraY: 0
+            };
+            
+            initCompetitors();
+            finishMessage.style.display = 'none';
+        }
+
+        // Initialize game
+        initCompetitors();
+        initMountains();
+        initTrees();
+        
+        // Start the game
+        gameLoop();
+    </script>
+</body>
+</html>
